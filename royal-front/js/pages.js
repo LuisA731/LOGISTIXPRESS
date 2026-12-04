@@ -1027,9 +1027,9 @@ PAGINAS.inventario = async function (version) {
 
   const filasMovimientos = movimientos.length
     ? `<div class="table-wrap"><table class="data-table">
-        <thead><tr><th>Fecha</th><th>Producto</th><th>Ubicación</th><th>Tipo</th><th>Cantidad</th><th>Usuario</th></tr></thead>
+        <thead><tr><th>Fecha</th><th>Producto</th><th>Ubicación</th><th>Tipo</th><th>Cantidad</th><th>Motivo</th><th>Destino</th><th>Referencia</th><th>Usuario</th></tr></thead>
         <tbody>${movimientos.map((movimiento) => `
-          <tr><td>${esc(fechaHora(movimiento.fecha))}</td><td class="primary-cell">${esc(movimiento.producto)}<span class="sub">${esc(movimiento.sku)}</span></td><td class="mono">${esc(movimiento.ubicacion)}</td><td><span class="badge ${movimiento.tipo === 'ENTRADA' ? 'entregado' : 'en-ruta'}">${esc(movimiento.tipo)}</span></td><td>${numero(movimiento.cantidad)}</td><td>${esc(movimiento.usuario || '—')}</td></tr>`).join('')}
+          <tr><td class="nowrap">${esc(fechaHora(movimiento.fecha))}</td><td class="primary-cell">${esc(movimiento.producto)}<span class="sub">${esc(movimiento.sku)}</span></td><td class="mono">${esc(movimiento.ubicacion)}</td><td><span class="badge ${movimiento.tipo === 'ENTRADA' ? 'entregado' : 'en-ruta'}">${esc(movimiento.tipo)}</span></td><td>${numero(movimiento.cantidad)}</td><td><span class="badge simple">${esc(movimiento.motivo || '—')}</span></td><td>${esc(movimiento.destino_nombre || movimiento.destino_tipo || '—')}${movimiento.destino_tipo ? `<span class="sub">${esc(movimiento.destino_tipo)}</span>` : ''}</td><td class="mono tiny">${esc(movimiento.referencia || '—')}</td><td>${esc(movimiento.usuario || '—')}${movimiento.autorizado_por ? `<span class="sub">Autorizó: ${esc(movimiento.autorizado_por)}</span>` : ''}</td></tr>`).join('')}
         </tbody></table></div>`
     : estadoVacio('inventario', 'Sin movimientos', 'Los movimientos de entrada y salida aparecerán aquí.');
 
@@ -1046,7 +1046,7 @@ PAGINAS.inventario = async function (version) {
   $('#appContent').innerHTML = `
     <div class="page-head">
       <div><p class="eyebrow">Almacén</p><h1>Inventario en tiempo real</h1><p class="muted">Existencias por producto, mínimos, ubicaciones y últimos movimientos del CEDIS.</p></div>
-      ${puedeOperar() ? `<div class="page-head-actions"><button class="btn btn-ghost" type="button" id="nuevoTraslado">${ico('flecha')} Traslado interno</button><button class="btn btn-primary" type="button" id="nuevoMovimiento">${ico('mas')} Registrar movimiento</button></div>` : ''}
+      ${puedeOperar() ? `<div class="page-head-actions"><button class="btn btn-ghost" type="button" id="nuevoTraslado">${ico('flecha')} Traslado interno</button><button class="btn btn-warning" type="button" id="nuevaSalida">${ico('salir')} Salida de inventario</button><button class="btn btn-primary" type="button" id="nuevoMovimiento">${ico('mas')} Registrar movimiento</button></div>` : ''}
     </div>
     <div class="grid grid-kpi">
       ${kpiCard({ clase: 'blue', icono: 'inventario', etiqueta: 'Unidades en stock', valor: numero(totalUnidades), detalle: 'suma de existencias' })}
@@ -1058,11 +1058,12 @@ PAGINAS.inventario = async function (version) {
     <section class="panel panel-pad section-gap">${encabezadoPanel('Movimientos de almacén', 'Entradas y salidas registradas por el equipo.')}${filasMovimientos}</section>
     <section class="panel panel-pad section-gap">${encabezadoPanel('Traslados internos', 'Reubicaciones entre posiciones y zonas del almacén.')}${filasTraslados}</section>`;
 
-  $('#nuevoMovimiento')?.addEventListener('click', abrirMovimientoInventario);
+  $('#nuevoMovimiento')?.addEventListener('click', () => abrirMovimientoInventario('ENTRADA'));
+  $('#nuevaSalida')?.addEventListener('click', () => abrirMovimientoInventario('SALIDA'));
   $('#nuevoTraslado')?.addEventListener('click', abrirTrasladoInventario);
   if (estado.abrirMovimiento) {
     estado.abrirMovimiento = false;
-    abrirMovimientoInventario();
+    abrirMovimientoInventario('ENTRADA');
   }
 };
 
@@ -1104,34 +1105,201 @@ async function abrirTrasladoInventario() {
   } catch (error) { toast(error.message, 'error'); }
 }
 
-async function abrirMovimientoInventario() {
+async function abrirMovimientoInventario(tipoInicial = 'ENTRADA') {
   try {
     const catalogo = await api('/inventario/catalogo');
+    const motivosEntrada = [
+      ['RECEPCION', 'Recepción de proveedor'],
+      ['DEVOLUCION_CLIENTE', 'Devolución de cliente'],
+      ...(esAdmin() ? [['AJUSTE', 'Ajuste de inventario']] : []),
+    ];
+    const motivosSalida = [
+      ['VENTA', 'Venta / pedido'],
+      ['REDISTRIBUCION', 'Redistribución'],
+      ['SUCURSAL', 'Envío a sucursal'],
+      ['DEVOLUCION_PROVEEDOR', 'Devolución a proveedor'],
+      ...(esAdmin() ? [['MERMA', 'Merma'], ['AJUSTE', 'Ajuste de inventario']] : []),
+    ];
+    const destinoPorMotivo = {
+      VENTA: 'CLIENTE',
+      REDISTRIBUCION: 'REDISTRIBUIDOR',
+      SUCURSAL: 'SUCURSAL',
+      DEVOLUCION_PROVEEDOR: 'PROVEEDOR',
+      MERMA: 'MERMA',
+      AJUSTE: 'AJUSTE',
+    };
+    const esSalida = tipoInicial === 'SALIDA';
     abrirModal({
-      titulo: 'Registrar movimiento de almacén',
-      subtitulo: 'El stock se actualiza automáticamente mediante el trigger de PostgreSQL.',
+      titulo: esSalida ? 'Salida de inventario' : 'Registrar movimiento de almacén',
+      subtitulo: esSalida
+        ? 'Toda salida debe indicar motivo, destino y referencia para dejar trazabilidad.'
+        : 'Registra una entrada con su motivo y referencia documental.',
       cuerpo: `<form id="formMovimiento"><div class="form-grid">
         <label class="field span-2"><span>Producto *</span><select class="select" id="movProducto">${catalogo.productos.map((p) => `<option value="${p.id}">${esc(p.nombre)} · ${esc(p.sku)}</option>`).join('')}</select></label>
-        <label class="field"><span>Ubicación *</span><select class="select" id="movUbicacion">${catalogo.ubicaciones.map((u) => `<option value="${u.id}">${esc(u.codigo)} · pasillo ${esc(u.pasillo)}</option>`).join('')}</select></label>
-        <label class="field"><span>Tipo *</span><select class="select" id="movTipo"><option value="ENTRADA">Entrada</option><option value="SALIDA">Salida</option></select></label>
-        <label class="field"><span>Cantidad *</span><input class="input" id="movCantidad" type="number" min="1" step="1" value="1" required></label>
+        <label class="field"><span>Ubicación *</span><select class="select" id="movUbicacion" disabled><option value="">Cargando ubicaciones…</option></select></label>
+        <label class="field"><span>Tipo *</span><select class="select" id="movTipo"><option value="ENTRADA" ${esSalida ? '' : 'selected'}>Entrada</option><option value="SALIDA" ${esSalida ? 'selected' : ''}>Salida</option></select></label>
+        <label class="field"><span>Cantidad *</span><input class="input" id="movCantidad" type="number" min="1" step="1" value="1" required><small class="field-hint" id="movDisponible"></small></label>
+        <label class="field"><span>Motivo *</span><select class="select" id="movMotivo"></select></label>
+        <label class="field span-2"><span>Referencia</span><input class="input" id="movReferencia" maxlength="80" placeholder="Pedido, OC, guía o documento"></label>
+        <div class="conditional ${esSalida ? 'visible' : ''} span-2" id="bloqueDestino">
+          <div class="form-grid">
+            <label class="field"><span>Tipo de destino *</span><select class="select" id="movDestinoTipo" disabled>
+              <option value="SUCURSAL">Sucursal</option>
+              <option value="REDISTRIBUIDOR">Redistribuidor</option>
+              <option value="CLIENTE">Cliente</option>
+              <option value="PROVEEDOR">Proveedor</option>
+              <option value="AJUSTE">Ajuste</option>
+              <option value="MERMA">Merma</option>
+            </select></label>
+            <label class="field"><span>Destino *</span><input class="input" id="movDestinoNombre" maxlength="150" placeholder="Sucursal Centro / Redistribuidor Golfo / Cliente"></label>
+          </div>
+        </div>
+        <label class="field span-2"><span>Comentario</span><textarea class="textarea" id="movComentario" maxlength="500" placeholder="Detalle del movimiento, autorización o diferencia"></textarea></label>
       </div><p class="form-error" id="errorMovimiento"></p></form>`,
       acciones: '<button class="btn btn-ghost" type="button" id="cancelarMovimiento">Cancelar</button><button class="btn btn-primary" type="button" id="guardarMovimiento">Registrar movimiento</button>',
+      ancho: 'wide',
     });
+
+    const actualizarDestino = () => {
+      const tipo = $('#movTipo').value;
+      const motivo = $('#movMotivo').value;
+      const bloque = $('#bloqueDestino');
+      bloque.classList.toggle('visible', tipo === 'SALIDA');
+      if (tipo === 'SALIDA') {
+        const destino = destinoPorMotivo[motivo] || 'CLIENTE';
+        $('#movDestinoTipo').value = destino;
+        $('#movDestinoNombre').placeholder = destino === 'SUCURSAL'
+          ? 'Ej. Sucursal Centro'
+          : destino === 'REDISTRIBUIDOR'
+            ? 'Ej. Redistribuidor Golfo'
+            : destino === 'PROVEEDOR'
+              ? 'Ej. Lácteos del Norte'
+              : destino === 'CLIENTE'
+                ? 'Ej. Cliente mostrador'
+                : 'Ej. Ajuste de inventario';
+      } else {
+        $('#movDestinoTipo').value = '';
+        $('#movDestinoNombre').value = '';
+      }
+    };
+
+    let stockUbicaciones = [];
+    let solicitudUbicaciones = 0;
+
+    const ubicacionSeleccionada = () => stockUbicaciones.find((u) => u.id === Number($('#movUbicacion').value));
+
+    const actualizarDisponible = () => {
+      const tipo = $('#movTipo').value;
+      const ubicacion = ubicacionSeleccionada();
+      const pista = $('#movDisponible');
+      const cantidad = $('#movCantidad');
+      if (!ubicacion) {
+        pista.textContent = tipo === 'SALIDA' ? 'Sin ubicaciones con stock para este producto.' : '';
+        pista.classList.toggle('error', tipo === 'SALIDA');
+        cantidad.removeAttribute('max');
+        return;
+      }
+      pista.textContent = tipo === 'SALIDA'
+        ? `Disponible en ${ubicacion.codigo}: ${numero(ubicacion.cantidad)} unidades.`
+        : `Existencia actual en ${ubicacion.codigo}: ${numero(ubicacion.cantidad)} unidades.`;
+      pista.classList.toggle('error', tipo === 'SALIDA' && ubicacion.cantidad <= 0);
+      if (tipo === 'SALIDA') cantidad.max = String(Math.max(ubicacion.cantidad, 1));
+      else cantidad.removeAttribute('max');
+    };
+
+    const renderUbicaciones = () => {
+      const tipo = $('#movTipo').value;
+      const select = $('#movUbicacion');
+      const disponibles = tipo === 'SALIDA' ? stockUbicaciones.filter((u) => u.cantidad > 0) : stockUbicaciones;
+      if (!disponibles.length) {
+        select.innerHTML = `<option value="">${tipo === 'SALIDA' ? 'Sin stock disponible' : 'Sin ubicaciones activas'}</option>`;
+        select.disabled = true;
+        actualizarDisponible();
+        return;
+      }
+      select.disabled = false;
+      select.innerHTML = disponibles.map((u) => `<option value="${u.id}">${esc(u.codigo)} · ${esc(u.tipo_zona)}${tipo === 'SALIDA' ? ` · Disp. ${numero(u.cantidad)}` : ''}</option>`).join('');
+      actualizarDisponible();
+    };
+
+    const cargarUbicaciones = async () => {
+      const productoId = Number($('#movProducto').value);
+      const solicitud = ++solicitudUbicaciones;
+      $('#movUbicacion').disabled = true;
+      $('#movUbicacion').innerHTML = '<option value="">Cargando ubicaciones…</option>';
+      try {
+        const datos = await api(`/inventario/stock-ubicaciones?producto_id=${productoId}`);
+        if (solicitud !== solicitudUbicaciones) return;
+        stockUbicaciones = datos;
+        renderUbicaciones();
+      } catch (error) {
+        if (solicitud !== solicitudUbicaciones) return;
+        stockUbicaciones = [];
+        renderUbicaciones();
+        $('#errorMovimiento').textContent = error.message;
+      }
+    };
+
+    const actualizarTipo = () => {
+      const tipo = $('#movTipo').value;
+      const motivos = tipo === 'ENTRADA' ? motivosEntrada : motivosSalida;
+      $('#movMotivo').innerHTML = motivos.map(([valor, etiqueta]) => `<option value="${valor}">${etiqueta}</option>`).join('');
+      actualizarDestino();
+      renderUbicaciones();
+    };
+
+    $('#movTipo').onchange = actualizarTipo;
+    $('#movMotivo').onchange = actualizarDestino;
+    $('#movProducto').onchange = cargarUbicaciones;
+    $('#movUbicacion').onchange = actualizarDisponible;
+    actualizarTipo();
+    cargarUbicaciones();
     $('#cancelarMovimiento').onclick = cerrarModal;
     $('#guardarMovimiento').onclick = async () => {
+      const errorBox = $('#errorMovimiento');
+      errorBox.textContent = '';
+      const tipo = $('#movTipo').value;
+      const motivo = $('#movMotivo').value;
+      const destinoTipo = tipo === 'SALIDA' ? $('#movDestinoTipo').value : null;
+      const destinoNombre = tipo === 'SALIDA' ? $('#movDestinoNombre').value.trim() : null;
+      const referencia = $('#movReferencia').value.trim() || null;
+      const comentario = $('#movComentario').value.trim() || null;
+      const ubicacion = ubicacionSeleccionada();
+      if (!ubicacion) { errorBox.textContent = 'Selecciona una ubicación válida.'; return; }
+      if (tipo === 'SALIDA') {
+        const cantidad = Number($('#movCantidad').value);
+        if (ubicacion.cantidad <= 0) { errorBox.textContent = 'Selecciona una ubicación con stock disponible.'; return; }
+        if (cantidad > ubicacion.cantidad) {
+          errorBox.textContent = `Solo hay ${numero(ubicacion.cantidad)} unidades disponibles en ${ubicacion.codigo}.`;
+          return;
+        }
+        if (!destinoNombre) { errorBox.textContent = 'Indica el destino de la salida.'; return; }
+        if (!['MERMA', 'AJUSTE'].includes(motivo) && !referencia) {
+          errorBox.textContent = 'Indica una referencia para la salida (pedido, OC, guía o documento).';
+          return;
+        }
+        if (['MERMA', 'AJUSTE'].includes(motivo) && !comentario) {
+          errorBox.textContent = 'Una merma o ajuste requiere un comentario que explique la diferencia.';
+          return;
+        }
+      }
       const boton = $('#guardarMovimiento');
       const restaurar = bloquear(boton, 'Registrando…');
       try {
         await api('/inventario/movimientos', { method: 'POST', body: JSON.stringify({
           producto_id: Number($('#movProducto').value),
           ubicacion_id: Number($('#movUbicacion').value),
-          tipo: $('#movTipo').value,
+          tipo,
           cantidad: Number($('#movCantidad').value),
+          motivo,
+          destino_tipo: destinoTipo,
+          destino_nombre: destinoNombre,
+          referencia,
+          comentario,
         }) });
         toast('Movimiento registrado y stock actualizado.', 'success');
         cerrarModal(); renderSeccion();
-      } catch (error) { $('#errorMovimiento').textContent = error.message; toast(error.message, 'error'); restaurar(); }
+      } catch (error) { errorBox.textContent = error.message; toast(error.message, 'error'); restaurar(); }
     };
   } catch (error) { toast(error.message, 'error'); }
 }
@@ -1505,7 +1673,7 @@ PAGINAS.perfil = async function (version) {
       </section>
     </div>
     <section class="panel panel-pad section-gap">
-      ${encabezadoPanel('Sobre esta aplicación', 'PoC académico de WMS y reparto para LogistiXpress.')}
+      ${encabezadoPanel('Sobre esta aplicación', 'Plataforma de gestión de almacén y reparto para LogistiXpress.')}
       <p class="inline-note">El dashboard corre en loopback y consume la API FastAPI. Las rutas se consolidan por zona y tipo de cliente, se optimizan con vecino más cercano + 2-opt y se renderizan como PNG con matplotlib. Las entregas guardan firma y fotografía en el servidor local.</p>
     </section>`;
 

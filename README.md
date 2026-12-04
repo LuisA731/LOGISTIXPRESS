@@ -12,6 +12,7 @@ El panel y la API corren en loopback; PostgreSQL conserva el estado operativo.
 - Consolidación de rutas por zona, tipo de cliente y capacidad; mapa PNG y métricas de ahorro/ETA.
 - Despacho con validación de escaneo, entrega con firma/foto y gestión de entregas fallidas.
 - Rastreo por guía, inventario en vivo, traslados internos y zonas especiales.
+- Salidas con motivo, destino, referencia y autorización; stock por ubicación validado en la interfaz.
 - Conteos cíclicos, bitácora, panel gerencial y reportes PDF/XLSX.
 - Tres roles: `admin`, `operador`, `auditor`; `puesto` descriptivo por usuario.
 
@@ -110,7 +111,6 @@ La colección está en `bruno/Royal Express`.
 royal-back/       API FastAPI, repositorios, servicios, DDL, semilla y pruebas
 royal-front/      dashboard SPA
 bruno/            colección de peticiones
-docs/             validación y fuentes de los PDF
 compose.yaml      PostgreSQL + API/dashboard
 ```
 

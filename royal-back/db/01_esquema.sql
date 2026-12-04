@@ -92,16 +92,29 @@ CREATE TABLE almacen.lotes (
 );
 
 CREATE TABLE almacen.movimientos (
-    id           SERIAL PRIMARY KEY,
-    producto_id  INT NOT NULL REFERENCES almacen.productos(id),
-    ubicacion_id INT NOT NULL REFERENCES almacen.ubicaciones(id),
-    tipo         VARCHAR(10) NOT NULL CHECK (tipo IN ('ENTRADA', 'SALIDA')),
-    cantidad     INT NOT NULL CHECK (cantidad > 0),
-    usuario_id   INT REFERENCES seguridad.usuarios(id),
-    fecha        TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+    id              SERIAL PRIMARY KEY,
+    producto_id     INT NOT NULL REFERENCES almacen.productos(id),
+    ubicacion_id    INT NOT NULL REFERENCES almacen.ubicaciones(id),
+    tipo            VARCHAR(10) NOT NULL CHECK (tipo IN ('ENTRADA', 'SALIDA')),
+    cantidad        INT NOT NULL CHECK (cantidad > 0),
+    motivo          VARCHAR(30) NOT NULL DEFAULT 'AJUSTE'
+                    CHECK (motivo IN ('RECEPCION', 'DEVOLUCION_CLIENTE', 'PICKING',
+                                      'VENTA', 'REDISTRIBUCION', 'SUCURSAL',
+                                      'DEVOLUCION_PROVEEDOR', 'MERMA', 'AJUSTE',
+                                      'TRASLADO')),
+    destino_tipo    VARCHAR(20)
+                    CHECK (destino_tipo IN ('SUCURSAL', 'REDISTRIBUIDOR', 'CLIENTE',
+                                            'PROVEEDOR', 'AJUSTE', 'MERMA', 'INTERNO')),
+    destino_nombre  VARCHAR(150),
+    referencia      VARCHAR(80),
+    autorizado_por  INT REFERENCES seguridad.usuarios(id),
+    comentario      TEXT,
+    usuario_id      INT REFERENCES seguridad.usuarios(id),
+    fecha           TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE INDEX idx_movimientos_fecha ON almacen.movimientos (fecha DESC);
+CREATE INDEX idx_movimientos_motivo ON almacen.movimientos (motivo);
 CREATE INDEX idx_stock_producto ON almacen.stock (producto_id);
 
 CREATE TABLE almacen.traslados (

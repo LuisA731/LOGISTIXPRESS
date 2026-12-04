@@ -1,4 +1,4 @@
--- ATENCIÓN: borra todos los esquemas del PoC. Solo para desarrollo.
+-- ATENCIÓN: borra todos los esquemas. Solo para desarrollo.
 BEGIN;
 
 DROP SCHEMA IF EXISTS operaciones CASCADE;

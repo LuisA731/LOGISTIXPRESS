@@ -258,6 +258,16 @@ class UbicacionOut(BaseModel):
     nivel: int
 
 
+class UbicacionStockOut(BaseModel):
+    id: int
+    codigo: str
+    pasillo: str
+    rack: str
+    nivel: int
+    tipo_zona: str
+    cantidad: int
+
+
 class CatalogoOut(BaseModel):
     productos: list[ProductoOut]
     ubicaciones: list[UbicacionOut]
@@ -274,11 +284,25 @@ class StockOut(BaseModel):
     proximo_vencimiento: date | None = None
 
 
+MotivoMovimiento = Literal[
+    "RECEPCION", "DEVOLUCION_CLIENTE", "PICKING", "VENTA", "REDISTRIBUCION",
+    "SUCURSAL", "DEVOLUCION_PROVEEDOR", "MERMA", "AJUSTE", "TRASLADO",
+]
+DestinoMovimiento = Literal[
+    "SUCURSAL", "REDISTRIBUIDOR", "CLIENTE", "PROVEEDOR", "AJUSTE", "MERMA", "INTERNO",
+]
+
+
 class MovimientoIn(BaseModel):
     producto_id: int
     ubicacion_id: int
     tipo: Literal["ENTRADA", "SALIDA"]
     cantidad: int = Field(gt=0, le=100000)
+    motivo: MotivoMovimiento = "RECEPCION"
+    destino_tipo: DestinoMovimiento | None = None
+    destino_nombre: str | None = Field(default=None, max_length=150)
+    referencia: str | None = Field(default=None, max_length=80)
+    comentario: str | None = Field(default=None, max_length=500)
 
 
 class MovimientoOut(BaseModel):
@@ -288,6 +312,12 @@ class MovimientoOut(BaseModel):
     ubicacion: str
     tipo: str
     cantidad: int
+    motivo: str
+    destino_tipo: str | None = None
+    destino_nombre: str | None = None
+    referencia: str | None = None
+    comentario: str | None = None
+    autorizado_por: str | None = None
     usuario: str | None = None
     fecha: datetime
 

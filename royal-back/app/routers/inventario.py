@@ -10,6 +10,7 @@ from ..modelos.esquemas import (
     MovimientoIn,
     MovimientoOut,
     StockOut,
+    UbicacionStockOut,
 )
 from ..modelos.esquemas_operaciones import TrasladoIn, TrasladoOut
 from ..repositorios.inventario import RepositorioInventario
@@ -21,6 +22,18 @@ router = APIRouter(prefix="/inventario", tags=["Inventario"])
 @router.get("/stock", response_model=list[StockOut], summary="Existencias por producto")
 def stock(usuario: UsuarioSesion = Depends(usuario_actual)) -> list[dict]:
     return RepositorioInventario(obtener_bd(), usuario.rol_bd).stock()
+
+
+@router.get(
+    "/stock-ubicaciones",
+    response_model=list[UbicacionStockOut],
+    summary="Stock de un producto por ubicación",
+)
+def stock_ubicaciones(
+    producto_id: int,
+    usuario: UsuarioSesion = Depends(usuario_actual),
+) -> list[dict]:
+    return RepositorioInventario(obtener_bd(), usuario.rol_bd).stock_ubicaciones(producto_id)
 
 
 @router.get("/catalogo", response_model=CatalogoOut, summary="Productos y ubicaciones")
@@ -82,12 +95,18 @@ def registrar_movimiento(
             ubicacion_id=datos.ubicacion_id,
             tipo=datos.tipo,
             cantidad=datos.cantidad,
+            motivo=datos.motivo,
+            destino_tipo=datos.destino_tipo,
+            destino_nombre=datos.destino_nombre,
+            referencia=datos.referencia,
+            comentario=datos.comentario,
             usuario=usuario,
         )
     except (pg_errors.RaiseException, pg_errors.CheckViolation) as exc:
+        mensaje = getattr(getattr(exc, "diag", None), "message_primary", None)
         raise HTTPException(
             status_code=409,
-            detail=(
+            detail=mensaje or (
                 "No se pudo aplicar el movimiento. Verifica que exista stock "
                 "suficiente en la ubicación seleccionada."
             ),

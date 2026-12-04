@@ -217,6 +217,117 @@ def main() -> None:
                 f"· movimiento #{movimiento_id} visible en el historial"
             )
 
+            # Salidas con destino, motivo y referencia.
+            salida_venta = client.post(
+                "/api/inventario/movimientos",
+                headers=auth(operador),
+                json={
+                    "producto_id": 1, "ubicacion_id": 1, "tipo": "SALIDA",
+                    "cantidad": 1, "motivo": "VENTA", "destino_tipo": "CLIENTE",
+                    "destino_nombre": "Cliente mostrador", "referencia": "PED-TEST-001",
+                },
+            )
+            assert salida_venta.status_code == 200, salida_venta.text
+            assert salida_venta.json()["motivo"] == "VENTA"
+            assert salida_venta.json()["destino_tipo"] == "CLIENTE"
+            assert salida_venta.json()["destino_nombre"] == "Cliente mostrador"
+            assert salida_venta.json()["referencia"] == "PED-TEST-001"
+
+            sin_destino = client.post(
+                "/api/inventario/movimientos",
+                headers=auth(operador),
+                json={
+                    "producto_id": 1, "ubicacion_id": 1, "tipo": "SALIDA",
+                    "cantidad": 1, "motivo": "VENTA", "referencia": "PED-TEST-002",
+                },
+            )
+            assert sin_destino.status_code == 400, sin_destino.text
+
+            sin_referencia = client.post(
+                "/api/inventario/movimientos",
+                headers=auth(operador),
+                json={
+                    "producto_id": 1, "ubicacion_id": 1, "tipo": "SALIDA",
+                    "cantidad": 1, "motivo": "VENTA", "destino_tipo": "CLIENTE",
+                    "destino_nombre": "Cliente mostrador",
+                },
+            )
+            assert sin_referencia.status_code == 400, sin_referencia.text
+
+            destino_incorrecto = client.post(
+                "/api/inventario/movimientos",
+                headers=auth(operador),
+                json={
+                    "producto_id": 1, "ubicacion_id": 1, "tipo": "SALIDA",
+                    "cantidad": 1, "motivo": "VENTA", "destino_tipo": "SUCURSAL",
+                    "destino_nombre": "Sucursal Centro", "referencia": "PED-TEST-003",
+                },
+            )
+            assert destino_incorrecto.status_code == 400, destino_incorrecto.text
+
+            traslado_manual = client.post(
+                "/api/inventario/movimientos",
+                headers=auth(operador),
+                json={
+                    "producto_id": 1, "ubicacion_id": 1, "tipo": "SALIDA",
+                    "cantidad": 1, "motivo": "TRASLADO", "destino_tipo": "INTERNO",
+                    "destino_nombre": "B-01-1", "referencia": "TRASLADO-MANUAL",
+                },
+            )
+            assert traslado_manual.status_code == 400, traslado_manual.text
+
+            merma_operador = client.post(
+                "/api/inventario/movimientos",
+                headers=auth(operador),
+                json={
+                    "producto_id": 1, "ubicacion_id": 1, "tipo": "SALIDA",
+                    "cantidad": 1, "motivo": "MERMA", "destino_tipo": "MERMA",
+                    "destino_nombre": "Merma", "comentario": "Producto dañado",
+                },
+            )
+            assert merma_operador.status_code == 403, merma_operador.text
+
+            merma_admin = client.post(
+                "/api/inventario/movimientos",
+                headers=auth(admin),
+                json={
+                    "producto_id": 1, "ubicacion_id": 1, "tipo": "SALIDA",
+                    "cantidad": 1, "motivo": "MERMA", "destino_tipo": "MERMA",
+                    "destino_nombre": "Merma", "comentario": "Producto dañado",
+                },
+            )
+            assert merma_admin.status_code == 200, merma_admin.text
+            assert merma_admin.json()["autorizado_por"]
+
+            ajuste_operador = client.post(
+                "/api/inventario/movimientos",
+                headers=auth(operador),
+                json={
+                    "producto_id": 1, "ubicacion_id": 1, "tipo": "ENTRADA",
+                    "cantidad": 1, "motivo": "AJUSTE", "comentario": "Ajuste",
+                },
+            )
+            assert ajuste_operador.status_code == 403, ajuste_operador.text
+
+            ajuste_admin = client.post(
+                "/api/inventario/movimientos",
+                headers=auth(admin),
+                json={
+                    "producto_id": 1, "ubicacion_id": 1, "tipo": "ENTRADA",
+                    "cantidad": 1, "motivo": "AJUSTE", "comentario": "Ajuste",
+                },
+            )
+            assert ajuste_admin.status_code == 200, ajuste_admin.text
+
+            historial_salidas = client.get(
+                "/api/inventario/movimientos?limite=20", headers=auth(operador)
+            ).json()
+            assert any(
+                item["motivo"] == "VENTA" and item["destino_nombre"] == "Cliente mostrador"
+                for item in historial_salidas
+            )
+            print("Salidas con destino/motivo/referencia y autorización OK")
+
             pdf = client.get(
                 "/api/reportes/exportar?tipo=rutas&formato=pdf", headers=auth(admin)
             )
@@ -602,7 +713,7 @@ def main() -> None:
             print(
                 "\nE2E OK: login, RBAC, plan, mapa, despacho, entrega, rastreo, "
                 "inventario, auditoría, reportes, CRUD de maestros, recepción, "
-                "picking/packing/QC y traslados."
+                "picking/packing/QC, traslados y salidas con destino."
             )
     finally:
         servidor.cleanup()

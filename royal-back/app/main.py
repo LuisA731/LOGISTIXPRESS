@@ -57,6 +57,9 @@ def crear_app() -> FastAPI:
             "despacho, evidencia digital y rastreo de paquetes."
         ),
         lifespan=ciclo_vida,
+        # La aplicación no exporta telemetría; se desactiva para no depender
+        # del middleware nativo de OpenTelemetry ni de su versión instalada.
+        telemetry={"tracing": False, "metrics": False, "logs": False},
     )
     app.add_middleware(
         CORSMiddleware,

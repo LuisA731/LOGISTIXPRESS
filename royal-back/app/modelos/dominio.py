@@ -1,7 +1,7 @@
 """Dominio de reparto: pedidos, bultos, flota y plan de rutas.
 
 Las coordenadas son geográficas reales (latitud/longitud) de la semilla. La
-distancia se calcula con Haversine, suficiente para el PoC sin depender de un
+distancia se calcula con Haversine, suficiente para la operación sin depender de un
 servicio de ruteo externo.
 """
 from __future__ import annotations

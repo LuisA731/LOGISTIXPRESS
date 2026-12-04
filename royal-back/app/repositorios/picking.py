@@ -251,11 +251,13 @@ class RepositorioPicking(RepositorioBase):
                 """
                 SELECT t.id, t.ola_id, t.pedido_id, t.producto_id, t.ubicacion_id,
                        t.cantidad, t.estado, p.sku, u.codigo AS ubicacion,
-                       pe.folio AS pedido_folio, pr.nombre AS producto
+                       pe.folio AS pedido_folio, pr.nombre AS producto,
+                       cl.nombre AS cliente
                 FROM operaciones.picking_tareas t
                 JOIN almacen.productos p ON p.id = t.producto_id
                 JOIN almacen.ubicaciones u ON u.id = t.ubicacion_id
                 JOIN operaciones.pedidos pe ON pe.id = t.pedido_id
+                JOIN operaciones.clientes cl ON cl.id = pe.cliente_id
                 JOIN almacen.productos pr ON pr.id = t.producto_id
                 WHERE t.id = %s
                 FOR UPDATE OF t
@@ -279,10 +281,16 @@ class RepositorioPicking(RepositorioBase):
             cur.execute(
                 """
                 INSERT INTO almacen.movimientos
-                    (producto_id, ubicacion_id, tipo, cantidad, usuario_id)
-                VALUES (%s, %s, 'SALIDA', %s, %s)
+                    (producto_id, ubicacion_id, tipo, cantidad, usuario_id,
+                     motivo, destino_tipo, destino_nombre, referencia, comentario)
+                VALUES (%s, %s, 'SALIDA', %s, %s,
+                        'PICKING', 'CLIENTE', %s, %s, 'Surtido de pedido')
                 """,
-                (tarea["producto_id"], tarea["ubicacion_id"], tarea["cantidad"], usuario.id),
+                (
+                    tarea["producto_id"], tarea["ubicacion_id"],
+                    tarea["cantidad"], usuario.id, tarea["cliente"],
+                    tarea["pedido_folio"],
+                ),
             )
             cur.execute(
                 """

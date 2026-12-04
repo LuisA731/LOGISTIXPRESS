@@ -1,4 +1,4 @@
-"""Optimización TSP para el PoC: vecino más cercano + 2-opt.
+"""Optimización TSP: vecino más cercano + 2-opt.
 
 No se busca precisión milimétrica. La métrica contra el orden natural de carga
 se muestra en el dashboard para hacer transparente la mejora.

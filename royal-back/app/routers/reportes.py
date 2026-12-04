@@ -81,17 +81,26 @@ def exportar(
     elif tipo == "movimientos":
         titulo = "Historial de movimientos por producto"
         subtitulo = "Entradas y salidas de almacén con usuario responsable"
-        columnas = ["Fecha", "Producto", "SKU", "Ubicación", "Tipo", "Cantidad", "Usuario"]
+        columnas = [
+            "Fecha", "Producto", "SKU", "Ubicación", "Tipo", "Cantidad",
+            "Motivo", "Destino", "Referencia", "Usuario",
+        ]
         for movimiento in RepositorioInventario(bd, usuario.rol_bd).movimientos(5000):
             fecha_movimiento = movimiento["fecha"].date()
             if desde and fecha_movimiento < desde:
                 continue
             if hasta and fecha_movimiento > hasta:
                 continue
+            destino = " ".join(
+                parte for parte in (
+                    movimiento.get("destino_tipo"), movimiento.get("destino_nombre")
+                ) if parte
+            )
             filas.append([
                 _texto(movimiento["fecha"]), movimiento["producto"], movimiento["sku"],
                 movimiento["ubicacion"], movimiento["tipo"], movimiento["cantidad"],
-                movimiento["usuario"] or "",
+                movimiento.get("motivo", ""), destino,
+                movimiento.get("referencia") or "", movimiento["usuario"] or "",
             ])
 
     elif tipo == "rutas":

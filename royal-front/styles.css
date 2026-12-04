@@ -664,6 +664,8 @@ kbd {
 .check-row input { margin-top: 3px; accent-color: var(--primary); }
 .check-row span { font-size: 12px; }
 .inline-note { color: var(--muted); font-size: 11px; line-height: 1.5; }
+.field-hint { color: var(--muted); font-size: 11px; line-height: 1.4; min-height: 14px; }
+.field-hint.error { color: var(--red); }
 .divider { height: 1px; background: var(--border); margin: 15px 0; }
 
 /* ============================== HOME ============================== */

@@ -1,6 +1,6 @@
 -- ============================================================================
 -- LogistiXpress · Semilla de demostración
--- Reinicia los datos del PoC y crea un día operativo reproducible:
+-- Reinicia los datos y crea un día operativo reproducible:
 --   · 14 pedidos (9 pendientes de ruta, 2 en ruta, 3 con historial)
 --   · 1 ruta histórica completada con una entrega fallida
 --   · 1 ruta planificada para despachar desde el dashboard
@@ -104,12 +104,20 @@ INSERT INTO almacen.lotes (producto_id, ubicacion_id, lote, caducidad, cantidad,
 (7, 2, 'DET-2026-01', CURRENT_DATE + 500,  65, 'BUENO'),
 (8, 4, 'PAN-2026-02', CURRENT_DATE + 180,   2, 'BUENO');
 
-INSERT INTO almacen.movimientos (producto_id, ubicacion_id, tipo, cantidad, usuario_id, fecha) VALUES
-(1, 1, 'ENTRADA', 20, 2, CURRENT_TIMESTAMP - INTERVAL '3 days'),
-(2, 3, 'SALIDA',  12, 2, CURRENT_TIMESTAMP - INTERVAL '2 days'),
-(4, 7, 'SALIDA',  30, 2, CURRENT_TIMESTAMP - INTERVAL '1 day'),
-(6,11, 'ENTRADA', 15, 2, CURRENT_TIMESTAMP - INTERVAL '6 hours'),
-(3, 5, 'SALIDA',   4, 2, CURRENT_TIMESTAMP - INTERVAL '2 hours');
+INSERT INTO almacen.movimientos
+(producto_id, ubicacion_id, tipo, cantidad, usuario_id, fecha,
+ motivo, destino_tipo, destino_nombre, referencia, comentario)
+VALUES
+(1, 1, 'ENTRADA', 20, 2, CURRENT_TIMESTAMP - INTERVAL '3 days',
+ 'RECEPCION', 'PROVEEDOR', 'Lácteos del Norte', 'OC-0001', 'Reposición inicial'),
+(2, 3, 'SALIDA',  12, 2, CURRENT_TIMESTAMP - INTERVAL '2 days',
+ 'PICKING', 'CLIENTE', 'Cliente mostrador', 'PED-2026-0001', 'Surtido de pedido'),
+(4, 7, 'SALIDA',  30, 2, CURRENT_TIMESTAMP - INTERVAL '1 day',
+ 'PICKING', 'CLIENTE', 'Cliente mostrador', 'PED-2026-0002', 'Surtido de pedido'),
+(6,11, 'ENTRADA', 15, 2, CURRENT_TIMESTAMP - INTERVAL '6 hours',
+ 'RECEPCION', 'PROVEEDOR', 'Abarrotes del Golfo', 'OC-0002', 'Reposición'),
+(3, 5, 'SALIDA',   4, 2, CURRENT_TIMESTAMP - INTERVAL '2 hours',
+ 'AJUSTE', 'AJUSTE', 'Ajuste de inventario', 'AJUSTE-001', 'Diferencia de conteo');
 
 -- ----------------------------------------------------------------------------
 -- CLIENTES, FLOTA
@@ -182,8 +190,11 @@ INSERT INTO almacen.lotes
 VALUES (7, 14, 'DET-2026-R1', CURRENT_DATE + 400, 20, 'DANADO');
 
 INSERT INTO almacen.movimientos
-(producto_id, ubicacion_id, tipo, cantidad, usuario_id, fecha)
-VALUES (7, 14, 'ENTRADA', 20, 2, CURRENT_TIMESTAMP - INTERVAL '1 day');
+(producto_id, ubicacion_id, tipo, cantidad, usuario_id, fecha,
+ motivo, destino_tipo, destino_nombre, referencia, comentario)
+VALUES (7, 14, 'ENTRADA', 20, 2, CURRENT_TIMESTAMP - INTERVAL '1 day',
+        'RECEPCION', 'PROVEEDOR', 'Cuidado Personal MX', 'OC-0003',
+        'Recepción con incidencia');
 
 UPDATE operaciones.ordenes_compra
 SET recibido_en = CURRENT_TIMESTAMP - INTERVAL '1 day'

@@ -187,8 +187,10 @@ class RepositorioRecepcion(RepositorioBase):
     ) -> dict:
         with self.cursor() as cur:
             cur.execute(
-                "SELECT id, folio, estado FROM operaciones.ordenes_compra "
-                "WHERE id = %s FOR UPDATE",
+                "SELECT oc.id, oc.folio, oc.estado, pr.nombre AS proveedor "
+                "FROM operaciones.ordenes_compra oc "
+                "JOIN operaciones.proveedores pr ON pr.id = oc.proveedor_id "
+                "WHERE oc.id = %s FOR UPDATE OF oc",
                 (orden_id,),
             )
             orden = cur.fetchone()
@@ -254,10 +256,17 @@ class RepositorioRecepcion(RepositorioBase):
                 cur.execute(
                     """
                     INSERT INTO almacen.movimientos
-                        (producto_id, ubicacion_id, tipo, cantidad, usuario_id)
-                    VALUES (%s, %s, 'ENTRADA', %s, %s)
+                        (producto_id, ubicacion_id, tipo, cantidad, usuario_id,
+                         motivo, destino_tipo, destino_nombre, referencia, comentario)
+                    VALUES (%s, %s, 'ENTRADA', %s, %s,
+                            'RECEPCION', 'PROVEEDOR', %s, %s,
+                            'Recepción de mercancía')
                     """,
-                    (fila["producto_id"], linea.ubicacion_id, linea.cantidad_recibida, usuario.id),
+                    (
+                        fila["producto_id"], linea.ubicacion_id,
+                        linea.cantidad_recibida, usuario.id,
+                        orden["proveedor"], orden["folio"],
+                    ),
                 )
                 if linea.lote:
                     cur.execute(
